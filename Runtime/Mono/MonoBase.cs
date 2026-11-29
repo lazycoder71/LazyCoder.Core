@@ -2,13 +2,21 @@ using UnityEngine;
 
 namespace LazyCoder.Core
 {
-    public class MonoBase : MonoBehaviour
+    public class MonoBase : MonoBehaviour, IMonoTick
     {
         private GameObject _gameObject;
 
         private Transform _transform;
 
         private bool _isStarted = false;
+
+        // Only the phases this type overrides are registered: most components tick in one phase or none
+        private MonoTickPhase _tickPhases;
+        private bool _isTickPhasesRead;
+
+        private int _tickSlot = -1;
+        private int _lateTickSlot = -1;
+        private int _fixedTickSlot = -1;
 
         public Transform TransformCached
         {
@@ -58,19 +66,70 @@ namespace LazyCoder.Core
 
         private void RegisterTick()
         {
-            MonoCallback.SafeInstance.EventUpdate += Tick;
-            MonoCallback.SafeInstance.EventLateUpdate += LateTick;
-            MonoCallback.SafeInstance.EventFixedUpdate += FixedTick;
+            if (!_isTickPhasesRead)
+            {
+                _tickPhases = MonoTick.GetPhases(GetType(), typeof(MonoBase));
+                _isTickPhasesRead = true;
+            }
+
+            if (_tickPhases == MonoTickPhase.None)
+                return;
+
+            MonoCallback.SafeInstance.Register(this, _tickPhases);
         }
 
         private void UnregisterTick()
         {
-            if (MonoCallback.IsDestroyed)
+            if (_tickPhases == MonoTickPhase.None || MonoCallback.IsDestroyed)
                 return;
-            
-            MonoCallback.Instance.EventUpdate -= Tick;
-            MonoCallback.Instance.EventLateUpdate -= LateTick;
-            MonoCallback.Instance.EventFixedUpdate -= FixedTick;
+
+            MonoCallback instance = MonoCallback.Instance;
+
+            if (instance != null)
+                instance.Unregister(this, _tickPhases);
+        }
+
+        void IMonoTick.InvokeTick(MonoTickPhase phase)
+        {
+            switch (phase)
+            {
+                case MonoTickPhase.Update:
+                    Tick();
+                    break;
+                case MonoTickPhase.LateUpdate:
+                    LateTick();
+                    break;
+                case MonoTickPhase.FixedUpdate:
+                    FixedTick();
+                    break;
+            }
+        }
+
+        int IMonoTick.GetTickSlot(MonoTickPhase phase)
+        {
+            return phase switch
+            {
+                MonoTickPhase.Update => _tickSlot,
+                MonoTickPhase.LateUpdate => _lateTickSlot,
+                MonoTickPhase.FixedUpdate => _fixedTickSlot,
+                _ => -1,
+            };
+        }
+
+        void IMonoTick.SetTickSlot(MonoTickPhase phase, int slot)
+        {
+            switch (phase)
+            {
+                case MonoTickPhase.Update:
+                    _tickSlot = slot;
+                    break;
+                case MonoTickPhase.LateUpdate:
+                    _lateTickSlot = slot;
+                    break;
+                case MonoTickPhase.FixedUpdate:
+                    _fixedTickSlot = slot;
+                    break;
+            }
         }
 
         protected virtual void Tick()

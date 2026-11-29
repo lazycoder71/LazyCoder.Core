@@ -56,11 +56,53 @@ namespace LazyCoder.Core
         /// </summary>
         public event Action<Scene, Scene> EventActiveSceneChanged;
 
-        private void Update() => EventUpdate?.Invoke();
+        // MonoBase / MonoBaseGizmos tick from these lists rather than the events: a multicast delegate copies its whole
+        // invocation list on every subscribe and unsubscribe, which pooled objects do all the time
+        private readonly MonoTickList _ticks = new(MonoTickPhase.Update);
+        private readonly MonoTickList _lateTicks = new(MonoTickPhase.LateUpdate);
+        private readonly MonoTickList _fixedTicks = new(MonoTickPhase.FixedUpdate);
 
-        private void LateUpdate() => EventLateUpdate?.Invoke();
+        private void Update()
+        {
+            _ticks.Run();
+            EventUpdate?.Invoke();
+        }
 
-        private void FixedUpdate() => EventFixedUpdate?.Invoke();
+        private void LateUpdate()
+        {
+            _lateTicks.Run();
+            EventLateUpdate?.Invoke();
+        }
+
+        private void FixedUpdate()
+        {
+            _fixedTicks.Run();
+            EventFixedUpdate?.Invoke();
+        }
+
+        internal void Register(IMonoTick item, MonoTickPhase phases)
+        {
+            if ((phases & MonoTickPhase.Update) != 0)
+                _ticks.Add(item);
+
+            if ((phases & MonoTickPhase.LateUpdate) != 0)
+                _lateTicks.Add(item);
+
+            if ((phases & MonoTickPhase.FixedUpdate) != 0)
+                _fixedTicks.Add(item);
+        }
+
+        internal void Unregister(IMonoTick item, MonoTickPhase phases)
+        {
+            if ((phases & MonoTickPhase.Update) != 0)
+                _ticks.Remove(item);
+
+            if ((phases & MonoTickPhase.LateUpdate) != 0)
+                _lateTicks.Remove(item);
+
+            if ((phases & MonoTickPhase.FixedUpdate) != 0)
+                _fixedTicks.Remove(item);
+        }
 
         private void OnApplicationPause(bool pauseStatus) => EventApplicationPause?.Invoke(pauseStatus);
 
