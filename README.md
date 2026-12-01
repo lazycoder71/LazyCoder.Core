@@ -25,3 +25,9 @@
 ```
 https://github.com/lazycoder71/LazyCoder.Core.git
 ```
+
+Requires [Alchemy](https://github.com/annulusgames/Alchemy) for its inspector attributes. Add it the same way, before this package:
+
+```
+https://github.com/annulusgames/Alchemy.git?path=/Alchemy/Assets/Alchemy
+```
