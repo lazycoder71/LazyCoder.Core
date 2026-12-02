@@ -1,5 +1,5 @@
 ﻿using Cysharp.Threading.Tasks;
-using Alchemy.Inspector;
+using LazyCoder.Inspector;
 using System;
 using System.Threading;
 using UnityEngine;

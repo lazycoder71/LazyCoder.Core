@@ -2,7 +2,6 @@
     "name": "LazyCoder.Core",
     "rootNamespace": "LazyCoder.Core",
     "references": [
-        "Alchemy",
         "Unity.TextMeshPro",
         "Unity.Addressables",
         "Unity.ResourceManager",

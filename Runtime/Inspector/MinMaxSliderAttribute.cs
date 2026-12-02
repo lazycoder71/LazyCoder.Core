@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace LazyCoder.Core
 {
-    // A Vector2 / Vector2Int edited as a range on a slider (x = min, y = max). Alchemy has no equivalent of Odin's
-    // MinMaxSlider, and a plain PropertyDrawer (MinMaxSliderDrawer in LazyCoder.Core.Editor) is drawn whichever inspector is in use.
+    // A Vector2 / Vector2Int edited as a range on a slider (x = min, y = max). Unlike the LazyCoder.Inspector attributes it is a
+    // PropertyAttribute with a plain PropertyDrawer (MinMaxSliderDrawer in LazyCoder.Core.Editor), drawn whichever inspector is in use.
     public class MinMaxSliderAttribute : PropertyAttribute
     {
         public readonly float Min;

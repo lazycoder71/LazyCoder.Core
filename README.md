@@ -26,8 +26,6 @@
 https://github.com/lazycoder71/LazyCoder.Core.git
 ```
 
-Requires [Alchemy](https://github.com/annulusgames/Alchemy) for its inspector attributes. Add it the same way, before this package:
+# Inspector attributes
 
-```
-https://github.com/annulusgames/Alchemy.git?path=/Alchemy/Assets/Alchemy
-```
+`LazyCoder.Inspector` (`Runtime/Inspector`, drawn by `InspectorEditor` in `LazyCoder.Core.Editor`) is a UI Toolkit replacement for Alchemy with the same attribute names: `Title`, `Required`, `Button`, `ReadOnly`, `ShowIf` / `HideIf`, `LabelText`, `LabelWidth`, `AssetsOnly`, `Preview`, `InlineEditor`, `ShowInInspector`, `OnValueChanged`, `ValidateInput`, and the groups `Group`, `BoxGroup`, `FoldoutGroup`, `HorizontalGroup`, `TabGroup`. `[SerializeReference]` fields and lists get a type picker. `InspectorEditor` is a fallback editor for every MonoBehaviour / ScriptableObject without one of its own; derive from it to append to the drawn inspector.
