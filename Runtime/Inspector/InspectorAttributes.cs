@@ -125,11 +125,17 @@ namespace LazyCoder.Inspector
         }
     }
 
-    /// <summary>Thumbnail of the referenced asset next to the field.</summary>
+    /// <summary>
+    /// Thumbnail of the referenced asset next to the field. With <see cref="HideField"/> the thumbnail replaces
+    /// the field: click it to open the object picker, drop an asset on it, right-click to ping or clear.
+    /// </summary>
     [AttributeUsage(AttributeTargets.Field)]
     public sealed class PreviewAttribute : Attribute
     {
         public readonly float Size;
+
+        /// <summary>Draws only the thumbnail, which picks the object itself, instead of the object field beside it.</summary>
+        public bool HideField { get; set; }
 
         public PreviewAttribute(float size = 40f)
         {

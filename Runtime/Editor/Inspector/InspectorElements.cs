@@ -1,10 +1,12 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
+using SearchService = UnityEditor.Search.SearchService;
 
 namespace LazyCoder.Inspector.Editor
 {
@@ -102,16 +104,23 @@ namespace LazyCoder.Inspector.Editor
         public static VisualElement ObjectReferenceField(InspectorContext context, SerializedProperty property, string label, InspectorMember member)
         {
             Type type = typeof(Object).IsAssignableFrom(member.ValueType) ? member.ValueType : typeof(Object);
-
-            var field = new ObjectField(label) { objectType = type, allowSceneObjects = !member.Has<AssetsOnlyAttribute>() };
-            field.AddToClassList(BaseField<Object>.alignedFieldUssClassName);
-            field.BindProperty(property);
-
-            VisualElement root = field;
-
+            bool allowSceneObjects = !member.Has<AssetsOnlyAttribute>();
             PreviewAttribute preview = member.Get<PreviewAttribute>();
-            if (preview != null)
-                root = WithPreview(field, property, preview.Size);
+
+            VisualElement root;
+
+            if (preview != null && preview.HideField)
+            {
+                root = new PreviewPickerField(label, property, type, allowSceneObjects, preview.Size);
+            }
+            else
+            {
+                var field = new ObjectField(label) { objectType = type, allowSceneObjects = allowSceneObjects };
+                field.AddToClassList(BaseField<Object>.alignedFieldUssClassName);
+                field.BindProperty(property);
+
+                root = preview != null ? WithPreview(field, property, preview.Size) : field;
+            }
 
             if (member.Has<InlineEditorAttribute>())
                 root = WithInlineEditor(context, root, property);
@@ -137,34 +146,42 @@ namespace LazyCoder.Inspector.Editor
             row.Add(field);
             row.Add(image);
 
-            void Refresh()
-            {
-                Object target = property.objectReferenceValue;
-                image.sprite = null;
-                image.image = null;
-
-                switch (target)
-                {
-                    case null:
-                        return;
-                    case Sprite sprite:
-                        image.sprite = sprite;
-                        return;
-                    case Texture texture:
-                        image.image = texture;
-                        return;
-                }
-
-                // Asset previews render asynchronously: show the icon meanwhile and poll until the real one exists.
-                Texture2D thumbnail = AssetPreview.GetAssetPreview(target);
-                image.image = thumbnail != null ? thumbnail : AssetPreview.GetMiniThumbnail(target);
-                if (thumbnail == null && AssetPreview.IsLoadingAssetPreviews())
-                    image.schedule.Execute(Refresh).StartingIn(150);
-            }
+            void Refresh() => ShowThumbnail(image, property.objectReferenceValue);
 
             Refresh();
             row.TrackPropertyValue(property, _ => Refresh());
             return row;
+        }
+
+        /// <summary>Shows <paramref name="target"/> in <paramref name="image"/>, sprites and textures as they are, anything else by its asset preview.</summary>
+        private static void ShowThumbnail(Image image, Object target)
+        {
+            image.userData = target;
+            image.sprite = null;
+            image.image = null;
+
+            switch (target)
+            {
+                case null:
+                    return;
+                case Sprite sprite:
+                    image.sprite = sprite;
+                    return;
+                case Texture texture:
+                    image.image = texture;
+                    return;
+            }
+
+            // Asset previews render asynchronously: show the icon meanwhile and poll until the real one exists.
+            Texture2D thumbnail = AssetPreview.GetAssetPreview(target);
+            image.image = thumbnail != null ? thumbnail : AssetPreview.GetMiniThumbnail(target);
+            if (thumbnail == null && AssetPreview.IsLoadingAssetPreviews())
+                image.schedule.Execute(() =>
+                {
+                    // Skip if the field moved on to another object meanwhile.
+                    if (image.userData == (object)target)
+                        ShowThumbnail(image, target);
+                }).StartingIn(150);
         }
 
         private static VisualElement WithInlineEditor(InspectorContext context, VisualElement field, SerializedProperty property)
@@ -196,5 +213,209 @@ namespace LazyCoder.Inspector.Editor
         }
 
         #endregion
+
+        /// <summary>
+        /// [Preview(HideField = true)]: the thumbnail is the whole input, built from UI Toolkit only. A click opens the picker
+        /// of a hidden ObjectField bound to the property, through its internal ShowObjectSelector (what its own ⊙ button
+        /// calls), so it is the very picker an object field opens, filtered by type, writing through the binding with undo.
+        /// Public APIs either answer through IMGUI commands (EditorGUIUtility.ShowObjectPicker) or open the Search
+        /// window unfiltered (SearchService.ShowObjectPicker), which stays only as the fallback for a Unity without the method.
+        /// </summary>
+        private sealed class PreviewPickerField : BaseField<Object>
+        {
+            private static Color Background => EditorGUIUtility.isProSkin ? new Color(0.16f, 0.16f, 0.16f) : new Color(0.93f, 0.93f, 0.93f);
+            private static Color Border => EditorGUIUtility.isProSkin ? new Color(0.1f, 0.1f, 0.1f) : new Color(0.6f, 0.6f, 0.6f);
+            private static Color BorderHover => EditorGUIUtility.isProSkin ? new Color(0.4f, 0.4f, 0.4f) : new Color(0.4f, 0.4f, 0.4f);
+            private static Color BorderDrop => new(0.23f, 0.5f, 0.9f);
+
+            private static readonly MethodInfo ShowObjectSelector =
+                typeof(ObjectField).GetMethod("ShowObjectSelector", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+
+            private readonly VisualElement _box;
+            private readonly ObjectField _picker;
+            private readonly Image _image;
+            private readonly Label _empty;
+            private readonly SerializedProperty _property;
+            private readonly Type _type;
+            private readonly bool _allowSceneObjects;
+            private bool _hover;
+            private bool _dropping;
+
+            public PreviewPickerField(string label, SerializedProperty property, Type type, bool allowSceneObjects, float size)
+                : this(label, new VisualElement(), property, type, allowSceneObjects, size) { }
+
+            private PreviewPickerField(string label, VisualElement box, SerializedProperty property, Type type, bool allowSceneObjects, float size)
+                : base(label, box)
+            {
+                _box = box;
+                _property = property;
+                _type = type;
+                _allowSceneObjects = allowSceneObjects;
+
+                AddToClassList(alignedFieldUssClassName);
+
+                IStyle s = box.style;
+                // The input USS sets a flex-basis, which beats width along the row: pin all three or the box collapses.
+                s.width = s.height = size;
+                s.flexBasis = s.minWidth = size;
+                s.flexGrow = s.flexShrink = 0;
+                s.backgroundColor = Background;
+                s.borderTopWidth = s.borderBottomWidth = s.borderLeftWidth = s.borderRightWidth = 1;
+                s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 3;
+                s.paddingTop = s.paddingBottom = s.paddingLeft = s.paddingRight = 3;
+
+                _image = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore, style = { flexGrow = 1 } };
+                _empty = new Label
+                {
+                    pickingMode = PickingMode.Ignore,
+                    style =
+                    {
+                        position = Position.Absolute, left = 0, right = 0, top = 0, bottom = 0,
+                        unityTextAlign = TextAnchor.MiddleCenter, whiteSpace = WhiteSpace.Normal,
+                        fontSize = 10, opacity = 0.6f,
+                    },
+                };
+                box.Add(_image);
+                box.Add(_empty);
+
+                // Never shown, only bound: hidden elements still bind once attached to the panel.
+                _picker = new ObjectField { objectType = type, allowSceneObjects = allowSceneObjects, style = { display = DisplayStyle.None } };
+                _picker.BindProperty(property);
+                hierarchy.Add(_picker);
+
+                box.RegisterCallback<PointerEnterEvent>(_ => SetHover(true));
+                box.RegisterCallback<PointerLeaveEvent>(_ => SetHover(false));
+                box.RegisterCallback<PointerDownEvent>(OnPointerDown);
+                box.RegisterCallback<DragUpdatedEvent>(OnDragUpdated);
+                box.RegisterCallback<DragPerformEvent>(OnDragPerform);
+                box.RegisterCallback<DragLeaveEvent>(_ => SetDropping(false));
+                box.RegisterCallback<DragExitedEvent>(_ => SetDropping(false));
+                box.AddManipulator(new ContextualMenuManipulator(BuildContextMenu));
+
+                this.TrackPropertyValue(property, _ => Refresh());
+                Refresh();
+            }
+
+            private Object Current => _property.hasMultipleDifferentValues ? null : _property.objectReferenceValue;
+
+            private void Refresh()
+            {
+                bool mixed = _property.hasMultipleDifferentValues;
+                Object target = Current;
+                string none = $"None\n({ObjectNames.NicifyVariableName(_type.Name)})";
+
+                ShowThumbnail(_image, target);
+                _empty.text = mixed ? "\u2014" : none;
+                _empty.style.display = target == null ? DisplayStyle.Flex : DisplayStyle.None;
+                _box.tooltip = target != null ? target.name : mixed ? "Mixed values" : none.Replace('\n', ' ');
+                UpdateBorder();
+            }
+
+            private void SetHover(bool hover)
+            {
+                _hover = hover;
+                UpdateBorder();
+            }
+
+            private void SetDropping(bool dropping)
+            {
+                _dropping = dropping;
+                UpdateBorder();
+            }
+
+            private void UpdateBorder()
+            {
+                Color color = _dropping ? BorderDrop : _hover && enabledInHierarchy ? BorderHover : Border;
+                IStyle s = _box.style;
+                s.borderTopColor = s.borderBottomColor = s.borderLeftColor = s.borderRightColor = color;
+            }
+
+            private void OnPointerDown(PointerDownEvent evt)
+            {
+                if (evt.button != 0 || !enabledInHierarchy)
+                    return;
+
+                evt.StopPropagation();
+
+                if (ShowObjectSelector != null)
+                {
+                    ShowObjectSelector.Invoke(_picker, null);
+                    return;
+                }
+
+                SearchService.ShowObjectPicker((picked, canceled) =>
+                {
+                    if (!canceled)
+                        Assign(picked);
+                }, _ => { }, $"t:{_type.Name}", _type.Name, _type);
+            }
+
+            private void BuildContextMenu(ContextualMenuPopulateEvent evt)
+            {
+                Object current = Current;
+                bool canEdit = enabledInHierarchy;
+
+                evt.menu.AppendAction("Ping", _ => EditorGUIUtility.PingObject(current),
+                                      current != null ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+                evt.menu.AppendAction("Clear", _ => Assign(null),
+                                      canEdit && (current != null || _property.hasMultipleDifferentValues)
+                                          ? DropdownMenuAction.Status.Normal
+                                          : DropdownMenuAction.Status.Disabled);
+            }
+
+            private void OnDragUpdated(DragUpdatedEvent evt)
+            {
+                bool accepted = enabledInHierarchy && FindAssignable(DragAndDrop.objectReferences) != null;
+                DragAndDrop.visualMode = accepted ? DragAndDropVisualMode.Generic : DragAndDropVisualMode.Rejected;
+                SetDropping(accepted);
+                evt.StopPropagation();
+            }
+
+            private void OnDragPerform(DragPerformEvent evt)
+            {
+                SetDropping(false);
+                Object dropped = enabledInHierarchy ? FindAssignable(DragAndDrop.objectReferences) : null;
+                if (dropped == null)
+                    return;
+
+                DragAndDrop.AcceptDrag();
+                Assign(dropped);
+                evt.StopPropagation();
+            }
+
+            /// <summary>The first dragged object that fits, looking inside its asset too (a Texture dropped on a Sprite field).</summary>
+            private Object FindAssignable(Object[] candidates)
+            {
+                foreach (Object candidate in candidates)
+                {
+                    if (candidate == null || (!_allowSceneObjects && !EditorUtility.IsPersistent(candidate)))
+                        continue;
+
+                    if (_type.IsInstanceOfType(candidate))
+                        return candidate;
+
+                    string path = AssetDatabase.GetAssetPath(candidate);
+                    if (string.IsNullOrEmpty(path))
+                        continue;
+
+                    Object inner = AssetDatabase.LoadAllAssetsAtPath(path).FirstOrDefault(asset => _type.IsInstanceOfType(asset));
+                    if (inner != null)
+                        return inner;
+                }
+
+                return null;
+            }
+
+            private void Assign(Object target)
+            {
+                if (target != null && (!_type.IsInstanceOfType(target) || (!_allowSceneObjects && !EditorUtility.IsPersistent(target))))
+                    return;
+
+                _property.serializedObject.Update();
+                _property.objectReferenceValue = target;
+                _property.serializedObject.ApplyModifiedProperties();
+                Refresh();
+            }
+        }
     }
 }
