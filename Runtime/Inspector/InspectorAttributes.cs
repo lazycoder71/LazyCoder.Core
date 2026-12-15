@@ -158,6 +158,23 @@ namespace LazyCoder.Inspector
     {
     }
 
+    /// <summary>
+    /// On an array/List of a serializable class/struct: each element's header shows its index and the value of the
+    /// element's serialized field <see cref="Member"/> (enum, string, number, bool or object name) instead of
+    /// "Element N", plus a chip of the Color field <see cref="ColorMember"/> when given. Both follow edits live.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class ListElementLabelAttribute : Attribute
+    {
+        public readonly string Member;
+        public string ColorMember { get; set; }
+
+        public ListElementLabelAttribute(string member)
+        {
+            Member = member;
+        }
+    }
+
     /// <summary>Shows a non-serialized field or a property; editable when it has a setter and no [ReadOnly].</summary>
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public sealed class ShowInInspectorAttribute : Attribute

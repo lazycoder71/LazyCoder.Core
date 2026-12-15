@@ -225,7 +225,8 @@ namespace LazyCoder.Inspector.Editor
                 return true;
 
             Type element = GetElementType(member.ValueType);
-            return !member.HasDrawerAttribute && CanNest(element) && NeedsBuilder(element);
+            return !member.HasDrawerAttribute && CanNest(element) &&
+                   (NeedsBuilder(element) || member.Has<ListElementLabelAttribute>());
         }
 
         public static Type GetElementType(Type type)

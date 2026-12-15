@@ -146,7 +146,8 @@ namespace LazyCoder.Inspector.Editor
             else if (isCollection && InspectorReflection.NeedsCustomList(member))
             {
                 field = new InspectorListElement(context, property, label,
-                                                 InspectorReflection.GetElementType(member.ValueType), member.IsSerializeReference);
+                                                 InspectorReflection.GetElementType(member.ValueType), member.IsSerializeReference,
+                                                 member.Get<ListElementLabelAttribute>());
             }
             else if (!isCollection && property.propertyType == SerializedPropertyType.Generic && member.Has<InlinePropertyAttribute>() &&
                      InspectorReflection.CanNest(member.ValueType))
