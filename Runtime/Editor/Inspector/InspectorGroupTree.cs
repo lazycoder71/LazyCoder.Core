@@ -99,7 +99,16 @@ namespace LazyCoder.Inspector.Editor
                     case TabGroupAttribute:
                         Element = new VisualElement();
                         InspectorElements.StyleBox(Element);
-                        _tabHeader = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 3 } };
+                        // Bleeds over the box padding so the strip and its divider run edge to edge.
+                        _tabHeader = new VisualElement
+                        {
+                            style =
+                            {
+                                flexDirection = FlexDirection.Row,
+                                marginTop = -3, marginLeft = -5, marginRight = -5, marginBottom = 4,
+                                borderBottomWidth = 1, borderBottomColor = InspectorElements.BorderColor,
+                            },
+                        };
                         _content = new VisualElement();
                         _tabs = new List<(string, Button, VisualElement)>();
                         Element.Add(_tabHeader);
@@ -173,7 +182,10 @@ namespace LazyCoder.Inspector.Editor
 
                 int index = _tabs.Count;
                 var newPage = new VisualElement();
-                var button = new Button(() => SelectTab(index)) { text = name, style = { flexGrow = 1, flexBasis = 0, marginLeft = 0, marginRight = 0 } };
+                var button = new Button(() => SelectTab(index)) { text = name };
+                StyleTabButton(button);
+                button.RegisterCallback<PointerEnterEvent>(_ => SetTabHover(button, true));
+                button.RegisterCallback<PointerLeaveEvent>(_ => SetTabHover(button, false));
 
                 _tabHeader.Add(button);
                 _content.Add(newPage);
@@ -189,15 +201,46 @@ namespace LazyCoder.Inspector.Editor
                 if (save)
                     SessionState.SetInt(_stateKey, index);
 
-                Color selected = EditorGUIUtility.isProSkin ? new Color(0.36f, 0.36f, 0.36f) : new Color(0.62f, 0.62f, 0.62f);
-
                 for (int i = 0; i < _tabs.Count; i++)
                 {
                     bool active = i == index;
+                    Button button = _tabs[i].button;
+
                     _tabs[i].page.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
-                    _tabs[i].button.style.backgroundColor = active ? selected : new StyleColor(StyleKeyword.Null);
-                    _tabs[i].button.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
+                    button.userData = active;
+                    button.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
+                    button.style.opacity = active ? 1f : 0.6f;
+                    button.style.borderBottomColor = active ? InspectorElements.AccentColor : Color.clear;
+                    button.style.backgroundColor = active ? TabActiveColor : Color.clear;
                 }
+            }
+
+            private static Color TabActiveColor => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.06f) : new Color(0f, 0f, 0f, 0.06f);
+            private static Color TabHoverColor => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0.03f);
+
+            /// <summary>Strips the button look down to a flat tab; inline styles beat the button USS, :hover included.</summary>
+            private static void StyleTabButton(Button button)
+            {
+                IStyle s = button.style;
+                s.flexGrow = 1;
+                s.flexBasis = 0;
+                s.height = 22;
+                s.marginLeft = s.marginRight = s.marginTop = s.marginBottom = 0;
+                s.paddingLeft = s.paddingRight = 4;
+                s.borderTopWidth = s.borderLeftWidth = s.borderRightWidth = 0;
+                s.borderBottomWidth = 2;
+                s.borderTopLeftRadius = s.borderTopRightRadius = 3;
+                s.borderBottomLeftRadius = s.borderBottomRightRadius = 0;
+                s.backgroundColor = Color.clear;
+            }
+
+            private static void SetTabHover(Button button, bool hover)
+            {
+                if (button.userData is true)
+                    return;
+
+                button.style.backgroundColor = hover ? TabHoverColor : Color.clear;
+                button.style.opacity = hover ? 0.85f : 0.6f;
             }
         }
     }

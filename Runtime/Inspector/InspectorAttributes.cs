@@ -149,6 +149,15 @@ namespace LazyCoder.Inspector
     {
     }
 
+    /// <summary>
+    /// Draws a serializable class/struct's members in place, without its foldout or label: for a field that is alone in
+    /// its tab or box, where the foldout would only repeat the group's name.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class InlinePropertyAttribute : Attribute
+    {
+    }
+
     /// <summary>Shows a non-serialized field or a property; editable when it has a setter and no [ReadOnly].</summary>
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public sealed class ShowInInspectorAttribute : Attribute

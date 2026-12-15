@@ -16,7 +16,8 @@ namespace LazyCoder.Inspector.Editor
         private const string AlignedClass = "unity-base-field__aligned";
 
         private static Color LineColor => new(0.5f, 0.5f, 0.5f, 0.45f);
-        private static Color BorderColor => EditorGUIUtility.isProSkin ? new Color(0f, 0f, 0f, 0.4f) : new Color(0f, 0f, 0f, 0.22f);
+        public static Color AccentColor => new(0.23f, 0.5f, 0.9f);
+        public static Color BorderColor => EditorGUIUtility.isProSkin ? new Color(0f, 0f, 0f, 0.4f) : new Color(0f, 0f, 0f, 0.22f);
         private static Color BoxColor => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0.03f);
 
         public static VisualElement Title(TitleAttribute title)

@@ -148,6 +148,13 @@ namespace LazyCoder.Inspector.Editor
                 field = new InspectorListElement(context, property, label,
                                                  InspectorReflection.GetElementType(member.ValueType), member.IsSerializeReference);
             }
+            else if (!isCollection && property.propertyType == SerializedPropertyType.Generic && member.Has<InlinePropertyAttribute>() &&
+                     InspectorReflection.CanNest(member.ValueType))
+            {
+                // Leaves still go through PropertyField, so the nested type's own [Header] / [Range] / [Tooltip] keep working.
+                field = new VisualElement();
+                BuildMembers(field, context, member.ValueType, property.Copy());
+            }
             else if (!isCollection && property.propertyType == SerializedPropertyType.Generic && InspectorReflection.NeedsNestedBuild(member))
             {
                 field = NestedFoldout(context, property, label, member.ValueType);
