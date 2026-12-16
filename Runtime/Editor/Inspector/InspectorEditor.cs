@@ -28,6 +28,20 @@ namespace LazyCoder.Inspector.Editor
             InspectorBuilder.BuildRoot(root, serializedObject);
             return root;
         }
+
+        /// <summary>
+        /// Adds the members of the class/struct or [SerializeReference] value at <paramref name="property"/> to
+        /// <paramref name="parent"/>, drawn by the attribute builder: for editors that lay out a list of their own but
+        /// want each element drawn as usual. <paramref name="type"/> defaults to the managed reference's value type.
+        /// </summary>
+        public static void BuildMembers(VisualElement parent, SerializedProperty property, System.Type type = null)
+        {
+            type ??= property.propertyType == SerializedPropertyType.ManagedReference ? property.managedReferenceValue?.GetType() : null;
+            if (type == null)
+                return;
+
+            InspectorBuilder.BuildMembers(parent, new InspectorContext(property.serializedObject), type, property.Copy());
+        }
     }
 
     [CanEditMultipleObjects]
